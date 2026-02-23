@@ -335,6 +335,22 @@ button {
     <td><strong>TOTAL COMMITMENTS</strong></td>
     <td><strong id="totalCommitment">RM 0.00</strong></td>
   </tr>
+
+  <tr>
+    <th colspan="2">LOAN SETTINGS</th>
+  </tr>
+  <tr>
+    <td>Bank DSR Limit (%)</td>
+    <td><input type="number" id="dsrLimit" value="60" oninput="calculate()"></td>
+  </tr>
+  <tr>
+    <td>Interest Rate (%)</td>
+    <td><input type="number" id="interestRate" value="4.5" step="0.1" oninput="calculate()"></td>
+  </tr>
+  <tr>
+    <td>Loan Tenure (Years)</td>
+    <td><input type="number" id="loanTenure" value="35" oninput="calculate()"></td>
+  </tr>
 </table>
 
 <div class="btn-group">
@@ -359,19 +375,27 @@ button {
     <span id="resIncome">RM 0.00</span>
   </div>
   <div class="result-item">
-    <span>Total Commitments:</span>
-    <span id="resCommit">RM 0.00</span>
+    <span>Total Existing Debt:</span>
+    <span id="resDebt">RM 0.00</span>
+  </div>
+  <div class="result-item">
+    <span>Max House Installment:</span>
+    <span id="maxHouseInstallment">RM 0.00</span>
+  </div>
+  <div class="result-item">
+    <span>Total Commitment:</span>
+    <span id="resTotalCommit">RM 0.00</span>
   </div>
   <div class="big-number" id="dsrPercent">0%</div>
   <div id="dsrStatus" style="font-size: 1.2rem; font-weight: 600;"></div>
   <div style="margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid rgba(255,255,255,0.3);">
-    <strong>Max Loan Eligibility:</strong>
+    <strong>Max Loan Amount:</strong>
     <div id="maxLoan" style="font-size: 1.8rem; font-weight: 700; margin-top: 0.5rem;">RM 0.00</div>
   </div>
 </div>
 
 <div class="back-link">
-  <a href="crm.html"><i class="fas fa-arrow-left"></i> Back to CRM</a>
+  <a href="crm_new.html"><i class="fas fa-arrow-left"></i> Back to CRM</a>
 </div>
 
 </div>
@@ -393,59 +417,84 @@ function calculate() {
   let business = parseFloat(document.getElementById("business").value) || 0;
   let totalIncome = basic + overtime + rental + business;
 
-  // Commitments
+  // Existing Commitments (debt)
   let housing = parseFloat(document.getElementById("housingLoan").value) || 0;
   let personal = parseFloat(document.getElementById("personalLoan").value) || 0;
   let car = parseFloat(document.getElementById("carLoan").value) || 0;
   let credit = parseFloat(document.getElementById("creditCard").value) || 0;
   let edu = parseFloat(document.getElementById("eduLoan").value) || 0;
-  let totalCommit = housing + personal + car + credit + edu;
+  let totalDebt = housing + personal + car + credit + edu;
 
-  // Display totals
+  // Display existing debt
   document.getElementById("totalIncome").innerText = formatRM(totalIncome);
-  document.getElementById("totalCommitment").innerText = formatRM(totalCommit);
+  document.getElementById("totalCommitment").innerText = formatRM(totalDebt);
 
-  // Calculate DSR
-  let dsr = totalIncome > 0 ? (totalCommit / totalIncome * 100) : 0;
+  // Get DSR limit and loan settings
+  let dsrLimit = parseFloat(document.getElementById("dsrLimit").value) || 60;
+  let interestRate = parseFloat(document.getElementById("interestRate").value) || 4.5;
+  let loanTenure = parseFloat(document.getElementById("loanTenure").value) || 35;
 
-  // Display result
+  // Calculate max commitment based on DSR limit
+  let maxCommitment = totalIncome * (dsrLimit / 100);
+
+  // Calculate max house installment (what's left after existing debt)
+  let maxHouseInstallment = maxCommitment - totalDebt;
+  if (maxHouseInstallment < 0) maxHouseInstallment = 0;
+
+  // Calculate total commitment (existing debt + max house installment)
+  let totalCommitment = totalDebt + maxHouseInstallment;
+
+  // Calculate actual DSR
+  let dsr = totalIncome > 0 ? (totalCommitment / totalIncome * 100) : 0;
+
+  // Calculate max loan amount using proper loan formula
+  // Formula: Loan = Payment * [(1 - (1 + r)^-n) / r]
+  // where r = monthly interest rate, n = number of months
+  let monthlyRate = (interestRate / 100) / 12;
+  let months = loanTenure * 12;
+  let maxLoanAmount = 0;
+
+  if (monthlyRate > 0 && months > 0 && maxHouseInstallment > 0) {
+    maxLoanAmount = maxHouseInstallment * ((1 - Math.pow(1 + monthlyRate, -months)) / monthlyRate);
+  }
+
+  // Display results
   document.getElementById("result").style.display = "block";
   document.getElementById("resIncome").innerText = formatRM(totalIncome);
-  document.getElementById("resCommit").innerText = formatRM(totalCommit);
-  document.getElementById("dsrPercent").innerText = dsr.toFixed(1) + "%";
+  document.getElementById("resDebt").innerText = formatRM(totalDebt);
+  document.getElementById("maxHouseInstallment").innerText = formatRM(maxHouseInstallment);
+  document.getElementById("resTotalCommit").innerText = formatRM(totalCommitment);
+  document.getElementById("dsrPercent").innerText = dsr.toFixed(2) + "%";
+  document.getElementById("maxLoan").innerText = formatRM(maxLoanAmount);
 
-  // Status
+  // Status based on DSR
   let status = "";
   let statusColor = "";
-  if (dsr < 60) {
-    status = "✅ Excellent - High loan eligibility";
-    statusColor = "#10b981";
-  } else if (dsr >= 60 && dsr < 70) {
-    status = "⚠️ Moderate - Possible approval with conditions";
+  if (dsr > 70) {
+    status = "❌ FAIL - High Risk";
+    statusColor = "#ef4444";
+  } else if (dsr >= 60) {
+    status = "⚠️ BORDERLINE - Moderate Risk";
     statusColor = "#f59e0b";
   } else {
-    status = "❌ High Risk - Loan may be rejected";
-    statusColor = "#ef4444";
+    status = "✅ PASS - Excellent";
+    statusColor = "#10b981";
   }
 
   let statusDiv = document.getElementById("dsrStatus");
   statusDiv.innerText = status;
   statusDiv.style.color = statusColor;
 
-  // Max loan eligibility (assuming 40% DSR is safe)
-  let safeDSR = 0.4;
-  let maxMonthlyPayment = (totalIncome * safeDSR) - totalCommit;
-  let maxLoan = maxMonthlyPayment > 0 ? maxMonthlyPayment * 12 * 30 / 0.05 : 0; // Rough estimate
-  document.getElementById("maxLoan").innerText = formatRM(maxLoan);
-
   // Prepare report
   let name = document.getElementById("clientName").value || "Client";
   reportText = `*DSR Report for ${name}*\n\n`;
   reportText += `Total Income: ${formatRM(totalIncome)}\n`;
-  reportText += `Total Commitments: ${formatRM(totalCommit)}\n`;
-  reportText += `DSR: ${dsr.toFixed(1)}%\n`;
+  reportText += `Total Existing Debt: ${formatRM(totalDebt)}\n`;
+  reportText += `Max House Installment: ${formatRM(maxHouseInstallment)}\n`;
+  reportText += `Total Commitment: ${formatRM(totalCommitment)}\n`;
+  reportText += `DSR: ${dsr.toFixed(2)}%\n`;
   reportText += `Status: ${status}\n`;
-  reportText += `Max Loan Eligibility: ${formatRM(maxLoan)}\n\n`;
+  reportText += `Max Loan Amount: ${formatRM(maxLoanAmount)}\n\n`;
   reportText += `_Generated by Nesh Property DSR Calculator_`;
 }
 
@@ -473,26 +522,47 @@ function generatePDF() {
   let car = parseFloat(document.getElementById("carLoan").value) || 0;
   let credit = parseFloat(document.getElementById("creditCard").value) || 0;
   let edu = parseFloat(document.getElementById("eduLoan").value) || 0;
-  let totalCommit = housing + personal + car + credit + edu;
+  let totalDebt = housing + personal + car + credit + edu;
 
+  // Get DSR limit and loan settings
+  let dsrLimit = parseFloat(document.getElementById("dsrLimit").value) || 60;
+  let interestRate = parseFloat(document.getElementById("interestRate").value) || 4.5;
+  let loanTenure = parseFloat(document.getElementById("loanTenure").value) || 35;
+
+  // Calculate max commitment based on DSR limit
+  let maxCommitment = totalIncome * (dsrLimit / 100);
+
+  // Calculate max house installment
+  let maxHouseInstallment = maxCommitment - totalDebt;
+  if (maxHouseInstallment < 0) maxHouseInstallment = 0;
+
+  // Calculate total commitment
+  let totalCommit = totalDebt + maxHouseInstallment;
+
+  // Calculate DSR
   let dsr = totalIncome > 0 ? (totalCommit / totalIncome * 100) : 0;
+
+  // Calculate max loan amount using proper formula
+  let monthlyRate = (interestRate / 100) / 12;
+  let months = loanTenure * 12;
+  let maxLoan = 0;
+
+  if (monthlyRate > 0 && months > 0 && maxHouseInstallment > 0) {
+    maxLoan = maxHouseInstallment * ((1 - Math.pow(1 + monthlyRate, -months)) / monthlyRate);
+  }
 
   let status = "";
   let statusColor = [16, 185, 129]; // Green
-  if (dsr < 60) {
-    status = "Excellent - High loan eligibility";
-    statusColor = [16, 185, 129]; // Green
-  } else if (dsr >= 60 && dsr < 70) {
-    status = "Moderate - Possible approval with conditions";
+  if (dsr > 70) {
+    status = "FAIL - High Risk";
+    statusColor = [239, 68, 68]; // Red
+  } else if (dsr >= 60) {
+    status = "BORDERLINE - Moderate Risk";
     statusColor = [245, 158, 11]; // Orange
   } else {
-    status = "High Risk - Loan may be rejected";
-    statusColor = [239, 68, 68]; // Red
+    status = "PASS - Excellent";
+    statusColor = [16, 185, 129]; // Green
   }
-
-  let safeDSR = 0.4;
-  let maxMonthlyPayment = (totalIncome * safeDSR) - totalCommit;
-  let maxLoan = maxMonthlyPayment > 0 ? maxMonthlyPayment * 12 * 30 / 0.05 : 0;
 
   // === HEADER SECTION ===
   doc.setFillColor(139, 92, 246); // Purple
@@ -611,7 +681,7 @@ function generatePDF() {
   doc.setFontSize(12);
   doc.setFont(undefined, 'bold');
   doc.setTextColor(153, 27, 27);
-  doc.text("MONTHLY COMMITMENTS", 20, y + 4);
+  doc.text("MONTHLY COMMITMENTS (EXISTING DEBT)", 20, y + 4);
 
   y += 12;
   doc.setFontSize(10);
@@ -653,10 +723,55 @@ function generatePDF() {
   y += 7;
   doc.setFont(undefined, 'bold');
   doc.setTextColor(153, 27, 27);
-  doc.text("TOTAL COMMITMENTS", 20, y);
+  doc.text("TOTAL EXISTING DEBT", 20, y);
+  doc.text(formatRM(totalDebt), 195, y, { align: "right" });
+
+  // === LOAN ELIGIBILITY ===
+  y += 15;
+  doc.setFillColor(224, 231, 255);
+  doc.roundedRect(15, y, 180, 5, 2, 2, 'F');
+
+  doc.setFontSize(12);
+  doc.setFont(undefined, 'bold');
+  doc.setTextColor(30, 64, 175);
+  doc.text("LOAN ELIGIBILITY CALCULATION", 20, y + 4);
+
+  y += 12;
+  doc.setFontSize(10);
+  doc.setFont(undefined, 'normal');
+  doc.setTextColor(71, 85, 105);
+
+  doc.text("Bank DSR Limit", 20, y);
+  doc.setFont(undefined, 'bold');
+  doc.text(dsrLimit.toFixed(0) + "%", 195, y, { align: "right" });
+
+  y += 7;
+  doc.setFont(undefined, 'normal');
+  doc.text("Interest Rate", 20, y);
+  doc.setFont(undefined, 'bold');
+  doc.text(interestRate.toFixed(2) + "%", 195, y, { align: "right" });
+
+  y += 7;
+  doc.setFont(undefined, 'normal');
+  doc.text("Loan Tenure", 20, y);
+  doc.setFont(undefined, 'bold');
+  doc.text(loanTenure + " years", 195, y, { align: "right" });
+
+  y += 10;
+  doc.setDrawColor(226, 232, 240);
+  doc.line(20, y, 195, y);
+
+  y += 7;
+  doc.setFont(undefined, 'bold');
+  doc.setTextColor(30, 64, 175);
+  doc.text("MAX HOUSE INSTALLMENT", 20, y);
+  doc.text(formatRM(maxHouseInstallment), 195, y, { align: "right" });
+
+  y += 7;
+  doc.text("TOTAL COMMITMENT", 20, y);
   doc.text(formatRM(totalCommit), 195, y, { align: "right" });
 
-  // === MAX LOAN ELIGIBILITY ===
+  // === MAX LOAN AMOUNT ===
   y += 15;
   doc.setFillColor(209, 250, 229);
   doc.roundedRect(15, y, 180, 15, 3, 3, 'F');
@@ -664,7 +779,7 @@ function generatePDF() {
   doc.setFontSize(12);
   doc.setFont(undefined, 'bold');
   doc.setTextColor(6, 95, 70);
-  doc.text("MAXIMUM LOAN ELIGIBILITY", 20, y + 7);
+  doc.text("MAXIMUM LOAN AMOUNT", 20, y + 7);
 
   doc.setFontSize(14);
   doc.text(formatRM(maxLoan), 195, y + 10, { align: "right" });
